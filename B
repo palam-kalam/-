@@ -1,0 +1,377 @@
+Отлично! Добавим поле «Жанр» в приложение. Покажу все изменения — и в коде, и в шаблонах.
+
+---
+
+📝 Изменения в app.py
+
+Добавляем поле genre при получении данных из формы:
+
+```python
+from flask import Flask, render_template, request, redirect, url_for, jsonify
+import json
+import os
+
+app = Flask(__name__)
+DATA_FILE = 'albums.json'
+
+def load_albums():
+    if not os.path.exists(DATA_FILE):
+        return []
+    with open(DATA_FILE, 'r', encoding='utf-8') as f:
+        return json.load(f)
+
+def save_albums(albums):
+    with open(DATA_FILE, 'w', encoding='utf-8') as f:
+        json.dump(albums, f, ensure_ascii=False, indent=2)
+
+@app.route('/')
+def index():
+    albums = load_albums()
+    return render_template('index.html', albums=albums)
+
+@app.route('/add', methods=['GET', 'POST'])
+def add_album():
+    if request.method == 'POST':
+        # Добавляем получение жанра
+        title = request.form.get('title')
+        artist = request.form.get('artist')
+        year = request.form.get('year')
+        genre = request.form.get('genre')  # НОВОЕ ПОЛЕ
+        
+        # Проверяем все поля, включая жанр
+        if not title or not artist or not year or not genre:
+            return "Ошибка: Все поля обязательны для заполнения!", 400
+        
+        albums = load_albums()
+        new_id = max([a['id'] for a in albums], default=0) + 1
+        
+        new_album = {
+            'id': new_id,
+            'title': title,
+            'artist': artist,
+            'year': int(year),
+            'genre': genre  # СОХРАНЯЕМ ЖАНР
+        }
+        
+        albums.append(new_album)
+        save_albums(albums)
+        return redirect(url_for('index'))
+    
+    return render_template('add.html')
+
+@app.route('/delete/<int:album_id>')
+def delete_album(album_id):
+    albums = load_albums()
+    albums = [a for a in albums if a['id'] != album_id]
+    save_albums(albums)
+    return redirect(url_for('index'))
+
+@app.route('/api/albums')
+def api_albums():
+    albums = load_albums()
+    return jsonify(albums)
+
+if __name__ == '__main__':
+    app.run(debug=True, host='0.0.0.0', port=5000)
+```
+
+---
+
+🎨 Изменения в templates/add.html
+
+Добавляем поле для ввода жанра:
+
+```html
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Добавить альбом</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            max-width: 600px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        h1 {
+            color: #333;
+            border-bottom: 3px solid #4CAF50;
+            padding-bottom: 10px;
+        }
+        .form-container {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        label {
+            display: block;
+            margin: 15px 0 5px;
+            font-weight: bold;
+            color: #555;
+        }
+        input, select {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-size: 16px;
+            box-sizing: border-box;
+        }
+        input:focus, select:focus {
+            outline: none;
+            border-color: #4CAF50;
+        }
+        button {
+            background: #4CAF50;
+            color: white;
+            padding: 12px 30px;
+            border: none;
+            border-radius: 5px;
+            font-size: 16px;
+            cursor: pointer;
+            margin-top: 20px;
+        }
+        button:hover {
+            background: #45a049;
+        }
+        .back-link {
+            display: inline-block;
+            margin-top: 20px;
+            color: #0066cc;
+            text-decoration: none;
+        }
+        .back-link:hover {
+            text-decoration: underline;
+        }
+    </style>
+</head>
+<body>
+    <h1>➕ Добавление нового альбома</h1>
+    
+    <div class="form-container">
+        <form method="POST">
+            <label for="title">Название альбома:</label>
+            <input type="text" id="title" name="title" placeholder="Например: The Dark Side of the Moon" required>
+            
+            <label for="artist">Исполнитель:</label>
+            <input type="text" id="artist" name="artist" placeholder="Например: Pink Floyd" required>
+            
+            <label for="year">Год выпуска:</label>
+            <input type="number" id="year" name="year" placeholder="1973" min="1900" max="2026" required>
+            
+            <!-- НОВОЕ ПОЛЕ: Жанр -->
+            <label for="genre">Жанр:</label>
+            <select id="genre" name="genre" required>
+                <option value="">Выберите жанр</option>
+                <option value="Рок">Рок</option>
+                <option value="Поп">Поп</option>
+                <option value="Хип-хоп">Хип-хоп</option>
+                <option value="Электроника">Электроника</option>
+                <option value="Джаз">Джаз</option>
+                <option value="Классика">Классика</option>
+                <option value="Металл">Металл</option>
+                <option value="R&B">R&B</option>
+                <option value="Кантри">Кантри</option>
+                <option value="Другое">Другое</option>
+            </select>
+            
+            <button type="submit">💾 Сохранить альбом</button>
+        </form>
+    </div>
+    
+    <a class="back-link" href="/">← Вернуться к списку альбомов</a>
+</body>
+</html>
+```
+
+---
+
+🖼 Изменения в templates/index.html
+
+Отображаем жанр у каждого альбома:
+
+```html
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Моя коллекция альбомов</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        h1 {
+            color: #333;
+            border-bottom: 3px solid #4CAF50;
+            padding-bottom: 10px;
+        }
+        .add-link {
+            display: inline-block;
+            background: #4CAF50;
+            color: white;
+            padding: 10px 20px;
+            text-decoration: none;
+            border-radius: 5px;
+            margin: 20px 0;
+        }
+        .add-link:hover {
+            background: #45a049;
+        }
+        .album {
+            background: white;
+            padding: 15px;
+            margin: 10px 0;
+            border-radius: 8px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .album-info {
+            flex: 1;
+        }
+        .album-title {
+            font-size: 18px;
+            font-weight: bold;
+            color: #333;
+        }
+        .album-artist {
+            color: #666;
+            margin-left: 10px;
+        }
+        .album-year {
+            background: #e0e0e0;
+            padding: 2px 10px;
+            border-radius: 12px;
+            font-size: 14px;
+            margin-left: 10px;
+        }
+        .album-genre {  /* НОВЫЙ СТИЛЬ ДЛЯ ЖАНРА */
+            background: #4CAF50;
+            color: white;
+            padding: 2px 12px;
+            border-radius: 12px;
+            font-size: 13px;
+            margin-left: 10px;
+            display: inline-block;
+        }
+        .delete-btn {
+            background: #ff4444;
+            color: white;
+            padding: 5px 15px;
+            text-decoration: none;
+            border-radius: 5px;
+            font-size: 14px;
+        }
+        .delete-btn:hover {
+            background: #cc0000;
+        }
+        .empty-message {
+            background: white;
+            padding: 30px;
+            text-align: center;
+            border-radius: 8px;
+            color: #666;
+        }
+        .api-link {
+            display: block;
+            margin-top: 30px;
+            padding: 10px;
+            background: #e8f4f8;
+            border-radius: 5px;
+            text-align: center;
+            color: #0066cc;
+        }
+    </style>
+</head>
+<body>
+    <h1>🎵 Мои любимые альбомы</h1>
+    
+    <a class="add-link" href="/add">➕ Добавить новый альбом</a>
+    
+    {% if albums %}
+        {% for album in albums %}
+            <div class="album">
+                <div class="album-info">
+                    <span class="album-title">{{ album.title }}</span>
+                    <span class="album-artist">— {{ album.artist }}</span>
+                    <span class="album-year">{{ album.year }}</span>
+                    <!-- ОТОБРАЖАЕМ ЖАНР -->
+                    <span class="album-genre">🎵 {{ album.genre }}</span>
+                </div>
+                <a class="delete-btn" href="/delete/{{ album.id }}">✖ Удалить</a>
+            </div>
+        {% endfor %}
+    {% else %}
+        <div class="empty-message">
+            <p>📭 У вас пока нет альбомов</p>
+            <p style="font-size: 14px;">Нажмите «Добавить новый альбом», чтобы начать коллекцию</p>
+        </div>
+    {% endif %}
+    
+    <div class="api-link">
+        🔗 API: <a href="/api/albums" target="_blank">/api/albums</a> (данные в формате JSON)
+    </div>
+</body>
+</html>
+```
+
+---
+
+📁 Что изменилось в структуре albums.json
+
+Теперь каждый альбом выглядит так:
+
+```json
+[
+  {
+    "id": 1,
+    "title": "The Dark Side of the Moon",
+    "artist": "Pink Floyd",
+    "year": 1973,
+    "genre": "Рок"
+  }
+]
+```
+
+---
+
+🚀 Запуск (как и раньше)
+
+```bash
+python app.py
+```
+
+---
+
+✅ Что нового появилось:
+
+Что добавилось Где
+Поле genre в форме add.html
+Выпадающий список с жанрами add.html
+Отображение жанра у каждого альбома index.html
+Стилизованный тег с жанром index.html (зелёный бейдж)
+Сохранение жанра в JSON app.py
+
+---
+
+🎯 Пример работы:
+
+1. Заходите на /add
+2. Выбираете жанр из выпадающего списка
+3. Нажимаете «Сохранить»
+4. На главной странице видите альбом с жанром в зелёном бейдже:
+      "The Dark Side of the Moon — Pink Floyd 1973 🎵 Рок"
+
+---
+
+Готово! Жанр успешно добавлен. Данные сохраняются в JSON и отображаются на сайте. 😊
